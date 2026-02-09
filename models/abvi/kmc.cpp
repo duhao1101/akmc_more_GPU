@@ -865,11 +865,18 @@ void ABVIModel::clear_exchange_ghost(){
     vec.clear();
   }
 }
+void ABVIModel::clear_exchange_ghostGPU(){
+  clear_exchange_ghost_gpu();
+}
 
 void ABVIModel::clear_exchange_surface(const unsigned int next_sect){
   exchange_surface_x[next_sect].clear();
   exchange_surface_y[next_sect].clear();
   exchange_surface_z[next_sect].clear();
+}
+
+void ABVIModel::clear_exchange_surfaceGPU(){
+  clear_exchange_surface_gpu();
 }
 
 // std::array<std::vector<Lattice>, 7> ABVIModel::get_exghost(){

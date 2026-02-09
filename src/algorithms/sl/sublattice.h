@@ -58,6 +58,8 @@ public:
    */
   template <class PKg, class PKs, class Ins, typename E>
   void startTimeLoop(Ins pk_inst, ModelAdapter<E> *p_model, EventHooks *p_event_hooks);
+  void startTimeLoopGPU(Ins pk_inst, ModelAdapter<E> *p_model, EventHooks *p_event_hooks);
+
 
   template <typename E> 
   void recbPerformWrapper(ModelAdapter<E> *p_model, const type_sector_id sector_id);

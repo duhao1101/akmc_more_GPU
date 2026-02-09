@@ -20,7 +20,53 @@
 #include "../gpu/gpu_simulate.h"
 
 //#include <sys/sysinfo.h>
+template <class PKg, class PKs, class Ins, typename E>
+void SubLattice::startTimeLoopGPU(Ins pk_inst, ModelAdapter<E> *p_model, EventHooks *p_event_hooks){
+  if(SimulationDomain::comm_sim_pro.own_rank == 0) {
+    kiwi::logs::v(" ", " rank id is : {} x dimension divided is : {} y dimension divided is : {} z dimension divided is : {}.\n",
+    SimulationDomain::comm_sim_pro.own_rank, 
+    p_model->p_domain->sub_box_lattice_size[0],
+    p_model->p_domain->sub_box_lattice_size[1],
+    p_model->p_domain->sub_box_lattice_size[2]);
+  }
 
+  MPI_Barrier(SimulationDomain::comm_sim_pro.comm);
+    for (int64_t step = 0; step < time_steps; step++) { // time steps loop
+          for (int sect = 0; sect < SECTORS_NUM; sect++) {
+
+            const double step_threshold_time = static_cast<double>(step + 1) * T - sec_meta.sector_itl->evolution_time; 
+            double sector_time = 0.0;
+            
+            p_model->clear_exchange_ghost();   //TODO:改为清除GPU的exchange_ghost
+            p_model->clear_exchange_surface((*sec_meta.sector_itl).id);//TODO:同上
+                  // sector loop SECTORS_NUM = 8 依据同步子域算法，在每个进程的区域内再进行子域的划分(一个8个子域)
+            if(SimulationDomain::comm_sim_pro.own_rank == 0) kiwi::logs::v(" ", " step is : {} sect is : {} starting !!!.\n", step, sect);
+            for(int ir = 0; ir < 1; ir++) {
+              const double total_rates = calcRatesWrapper(p_model, (*sec_meta.sector_itl).id, sect);
+              if (total_rates == 0.0 || std::abs(total_rates) < std::numeric_limits<_type_rate>::epsilon()) {
+                sector_time = step_threshold_time;
+              }else{
+                selectPerformWrapper(p_model, total_rates, (*sec_meta.sector_itl).id, SimulationDomain::comm_sim_pro.own_rank, step, sect);
+                const double rand = time_inc_dis(time_inc_rng);
+                const double delta_t = -std::log(rand) / total_rates;
+                sector_time += delta_t;
+              }
+              recbPerformWrapper(p_model, (*sec_meta.sector_itl).id);
+            }
+            sec_meta.sector_itl->evolution_time += sector_time;
+            //TODO:替换GPU的syncSimRegions和syncNextSectorGhostRegions
+            syncSimRegions<PKs>(pk_inst, p_model->exchange_ghost, p_model->exchange_surface_x, p_model->exchange_surface_y, p_model->exchange_surface_z);
+            syncNextSectorGhostRegions<PKg>(pk_inst, p_model->exchange_surface_x, p_model->exchange_surface_y, p_model->exchange_surface_z); // communicate ghost area data of next sector in
+
+            ++sec_meta.sector_itl;                    // update sector id. 更新扇区id。
+            nextSector();  
+          }
+      p_event_hooks->onStepFinished(step+1);
+    }
+    p_event_hooks->onAllDone(); //空的函数
+    gpu_final();
+
+}
 template <class PKg, class PKs, class Ins, typename E>
 void SubLattice::startTimeLoop(Ins pk_inst, ModelAdapter<E> *p_model, EventHooks *p_event_hooks) {
   const int64_t time_steps = ceil(time_limit / T); // T 是写死的3e-7，time_limit是config.yaml文件中的physics_time

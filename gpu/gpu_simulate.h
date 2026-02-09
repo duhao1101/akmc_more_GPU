@@ -9,6 +9,7 @@
 #include <iostream>
 #include <hiprand/hiprand_kernel.h>
 #include "global_var.h"
+#include <rccl/rccl.h>
 
 
 #include <logs/logs.h>
@@ -41,11 +42,14 @@ void selectAndPerformEventGPU(double excepted_rand, int rank, _type_lattice_coun
                               std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_z,
                               std::array<comm::Region<comm::_type_lattice_size>, 56>& ghost_region);
 
-#include <rccl/rccl.h>
+
 
 void initialize_gpu(int process_rank);
 void init_gpu_comm(int rank, int nranks);
 void finalize_gpu_comm();
+
+void clear_exchange_ghost_gpu();
+void clear_exchange_surface_gpu();
 
 extern ncclComm_t gpu_comm;
 

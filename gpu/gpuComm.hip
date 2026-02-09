@@ -2,6 +2,7 @@
 #include <mpi.h>
 #include <stdio.h>
 #include "gpu_simulate.h"
+#include "global_var.h"
 
 ncclComm_t gpu_comm;
 
@@ -19,3 +20,16 @@ void finalize_gpu_comm() {
     ncclCommDestroy(gpu_comm);
 }
 
+void clear_exchange_ghost_gpu(){
+    for(int i=0;i<exchange_ghost_session_size;i++){
+        g_exchange_ghost_Hash[i]->clear();
+    }
+}
+
+void clear_exchange_surface_gpu(){
+    for(int i=0;i<exchange_surface_session_size;i++){
+        g_exchange_surface_x_Hash[i]->clear();
+        g_exchange_surface_y_Hash[i]->clear();
+        g_exchange_surface_z_Hash[i]->clear();
+    }
+}

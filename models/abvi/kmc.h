@@ -100,7 +100,11 @@ public:
 
   void clear_exchange_ghost() override;
 
+  void clear_exchange_ghostGPU();
+
   void clear_exchange_surface(const unsigned int  next_sect) override;
+  
+  void clear_exchange_surfaceGPU(const unsigned int  next_sect);
 
   unsigned long defectSize() override;
 
