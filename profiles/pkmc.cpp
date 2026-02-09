@@ -217,6 +217,8 @@ void PKMC::onStart() {
   model.setColoredDomain(sim->_p_domain);
   // 初始化gpu
   initialize_gpu(kiwi::mpiUtils::global_process.own_rank);
+  // 初始化hipccl
+  init_gpu_comm(kiwi::mpiUtils::global_process.own_rank, kiwi::mpiUtils::global_process.all_ranks);
 
   // hipmalloc并且分配初始化一些常量
   //在这里对gpu内部的哈希表进行填充
@@ -251,7 +253,10 @@ void PKMC::onStart() {
   
 }
 
-void PKMC::onFinish() { mpi_types::unsetInterMPIType(); }
+void PKMC::onFinish() { 
+  finalize_gpu_comm();
+  mpi_types::unsetInterMPIType(); 
+}
 
 void PKMC::beforeDestroy() { delete sim; }
 

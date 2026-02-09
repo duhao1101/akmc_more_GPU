@@ -41,7 +41,13 @@ void selectAndPerformEventGPU(double excepted_rand, int rank, _type_lattice_coun
                               std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_z,
                               std::array<comm::Region<comm::_type_lattice_size>, 56>& ghost_region);
 
+#include <rccl/rccl.h>
+
 void initialize_gpu(int process_rank);
+void init_gpu_comm(int rank, int nranks);
+void finalize_gpu_comm();
+
+extern ncclComm_t gpu_comm;
 
 void gpu_final();
 
