@@ -95,8 +95,12 @@ public:
   void setColoredDomain(comm::ColoredDomain *_p_domain);
 
   void addExchange_ghost(const _type_lattice_id& latticeId, const unsigned int sector_id);
+  
+  void addExchange_ghostGPU(const _type_lattice_id& latticeId, const unsigned int sector_id);
 
   void addExchange_surface(_type_lattice_id surface_id);
+
+  void addExchange_surfaceGPU(_type_lattice_id surface_id);
 
   void clear_exchange_ghost() override;
 

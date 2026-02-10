@@ -12,16 +12,14 @@ __device__ static GPUHashSet *g_ghost_Hash;
 __device__ static long int  *g_Pair_Atoms;
 //这个是多维的数组
 // 使用一级指针指向展平的连续内存区域，代替低效的二级指针（指针数组）
-__device__ static GPUHashSet *g_exchange_ghost_Hash;
-__device__ static GPUHashSet *g_exchange_surface_x_Hash;
-__device__ static GPUHashSet *g_exchange_surface_y_Hash;
-__device__ static GPUHashSet *g_exchange_surface_z_Hash;
+constexpr int GHOST_HASH_SIZE = 7;
+constexpr int SURFACE_HASH_SIZE = 8;
 
-static long int g_exchange_ghost_size;
-static long int g_exchange_surface_size;
+__device__ static GPUHashSet g_exchange_ghost_Hash[GHOST_HASH_SIZE];
+__device__ static GPUHashSet g_exchange_surface_x_Hash[SURFACE_HASH_SIZE];
+__device__ static GPUHashSet g_exchange_surface_y_Hash[SURFACE_HASH_SIZE];
+__device__ static GPUHashSet g_exchange_surface_z_Hash[SURFACE_HASH_SIZE];
 
-static int exchange_ghost_session_size = 7;
-static int exchange_surface_session_size = 8;
 
 
 static long int arr_size;

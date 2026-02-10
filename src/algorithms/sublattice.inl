@@ -547,6 +547,186 @@ template <class PKs, class Ins> void SubLattice::syncSimRegions(Ins &pk_inst, st
 // 创建一个通信打包器对象packer，用于打包和解包数据。这个打包器对象是通过pk_inst.newGhostCommPacker()创建的。
 // 调用comm::singleSideForwardComm函数，执行单向前向通信，将数据从发送区域传输到接收区域。在这个过程中，使用打包器对象来打包和解包数据。
 // 总之，这个函数用于在不同通信维度上同步下一个扇区的幽灵区域数据，确保模拟中的相邻扇区之间的数据保持同步。这对于并行模拟中的数据一致性非常重要。
+template <class PKs, class Ins> void SubLattice::syncSimRegionsGPU(Ins &pk_inst, std::array<std::unordered_set<_type_lattice_id>, 7>& exchange_ghost, 
+                                                      std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_x,
+                                                      std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_y, std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_z){
+    // Note that, in this communication, the sending regions are equals to 注意，在该通信中，发送区域等于在每个维度同步重影时使用的接收区域。
+  // the receiving regions used in synchronizing ghost at each dimension.
+  // Besides, the communication order of dimensions is Z,Y,X; 此外，维度的传播顺序为Z、Y、X；
+  // but in synchronizing ghost communication, the order is X,Y,Z. 但是在同步重影通信中，顺序是X、Y、Z。
+  // todo the regions can be static. 到目前为止，这些区域可以是静态的。
+
+  const type_sector cur_sector = (*sec_meta.sector_itl);
+  const type_sector next_sector = sec_meta.sector_itl.next();
+
+  // const int dims[3] = {0, 1, 2};
+  const int dims[comm::DIMENSION_SIZE] = {comm::DIM_X, comm::DIM_Y, comm::DIM_Z}; 
+
+  // typedef std::array<std::vector<comm::Region<int>>, 3> type_comm_lat_regions;
+  // 声明了一个数组，数组大小为3，数组中的各个元素为vector，vector中存储的是comm::Region<int>类型的数据。
+
+  type_comm_lat_regions send_regions; // send regions in each dimension
+  type_comm_lat_regions recv_regions; // receive regions in each dimension.
+
+  // for (int d = 0; d < 3; d++) {
+  // 根据sector_id确定哪些部分的数据需要发送(确定范围)
+  // 根据sector_id确定哪些部分需要接收数据(确定范围)
+  for (int d = 0; d < comm::DIMENSION_SIZE; d++) {
+    // cur_sector.id是当前扇区的id
+    send_regions[d] = comm::fwCommSectorRecvRegion(cur_sector.id, dims[d], p_domain->lattice_size_ghost,
+                                                   p_domain->local_split_coord, p_domain->local_sub_box_lattice_region);
+    recv_regions[d] = comm::fwCommSectorSendRegion(cur_sector.id, dims[d], p_domain->lattice_size_ghost,
+                                                   p_domain->local_split_coord, p_domain->local_sub_box_lattice_region);
+  }
+
+  // pack data 
+  // call ssfdCommRecvDirs for send dirs and call ssfdCommSendDirs for receive
+  // 调用ssfdCommRecvDirs获取发送指令，调用ssfdCommeSendDirs获取接收指令
+  // dirs.
+  // printf("111111111\n");
+  // 实际上就是把0~7的数转化为二级制的形式，如sector_id为5，则return一个{1，0，1}
+  const std::array<unsigned int, comm::DIMENSION_SIZE> send_dirs = ssfdCommRecvDirs(cur_sector.id);
+  // 实际上就是把7-(0~7)的数转化为二级制的形式，如sector_id为5，则return一个{0，1，0}
+  const std::array<unsigned int, comm::DIMENSION_SIZE> recv_dirs = ssfdCommSendDirs(cur_sector.id);
+
+  // 根据sector_id判断要发送到哪些邻居进程，将3个邻居进程的rank_id存于ranks_send数组中
+  const std::array<unsigned int, comm::DIMENSION_SIZE> ranks_send = {
+      static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_X][send_dirs[0]]),
+      static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Y][send_dirs[1]]),
+      static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Z][send_dirs[2]]),
+  };
+  // 根据sector_id判断要接收哪些邻居进程，将3个邻居进程的rank_id存于ranks_recv数组中
+  const std::array<unsigned int, comm::DIMENSION_SIZE> ranks_recv = {
+      static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_X][recv_dirs[0]]),
+      static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Y][recv_dirs[1]]),
+      static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Z][recv_dirs[2]]),
+  };
+
+  // 初始化一个packer,貌似是用于打包数据进程进程通信的？
+  // int m = 0;
+  // for (auto& vec : exchange_ghost) {
+  //   m += vec.size();
+  // }
+  // if(SimulationDomain::comm_sim_pro.own_rank == 0) kiwi::logs::v(" ", " ghost commu size is : {} .\n", m);
+  // for (size_t i = 0; i < exchange_ghost.size(); ++i) {
+  //   // 对每个元素，遍历std::vector<ChangeLattice>中的每个ChangeLattice对象
+  //   for (size_t j = 0; j < exchange_ghost[i].size(); ++j) {
+  //     // 访问当前元素
+  //     ChangeLattice& currentLattice = exchange_ghost[i][j];
+  //     kiwi::logs::v(" ", " x is : {} y is : {} z is : {}.\n", currentLattice.x, currentLattice.y, currentLattice.z);
+  //   }
+  // }
+  // kiwi::logs::v("", "1111111111111111111111111111111111111111111111111111 .\n");
+  // for(int i = 0; i < 8; i++){
+  //   for (const auto& lattice : exchange_ghost[i]) {
+  //     kiwi::logs::v(" ", " type is : {} x is : {} y is : {} z is : {}.\n", lattice.type._type, lattice.x, lattice.y, lattice.z);
+  //     // buffer[len++] = lattice;
+  //   }
+  // }
+  const int SingleSideForwardingTag2 = 0x101;
+
+  SimSyncPacker packer = pk_inst.newSimCommPacker();
+  // note here, communication order is from Z to Y, and X. 注意，这里的通信顺序是从Z到Y，以及X。
+  // pack_date_type = Lattice      pack_region_type = int
+  // static inline MPI_Datatype getMPI_DataType() { return mpi_types::_mpi_type_lattice_data; }
+  // comm::singleSideForwardComm<typename PKs::pack_date_type, typename PKs::pack_region_type, true>(
+  //     &packer, SimulationDomain::comm_sim_pro, packer.getMPI_DataType(), send_regions, recv_regions, ranks_send,
+  //     ranks_recv);
+  // printf("22222222222\n");
+  ChangeLattice send_count;
+  const MPI_Datatype data_type = packer.getMPI_DataTypeChange();
+  int num_send[comm::DIMENSION_SIZE];
+  int num_receive[comm::DIMENSION_SIZE];
+  ChangeLattice *send_buff;
+  ChangeLattice *receive_buff;
+  MPI_Status status;
+
+  MPI_Status send_statuses[comm::DIMENSION_SIZE];
+  MPI_Status recv_statuses[comm::DIMENSION_SIZE];
+  MPI_Request send_requests[comm::DIMENSION_SIZE];
+  MPI_Request recv_requests[comm::DIMENSION_SIZE];
+  // printf("3333333333\n");
+  for (int d = 0; d < comm::DIMENSION_SIZE; d++) {
+    int dim_id = d;
+    std::unordered_set<_type_lattice_id>* p_current_surface = nullptr;
+    if (dim_id == 0) p_current_surface = &exchange_surface_x[next_sector.id];
+    else if (dim_id == 1) p_current_surface = &exchange_surface_y[next_sector.id];
+    else if (dim_id == 2) p_current_surface = &exchange_surface_z[next_sector.id];
+
+    // 里的通信顺序是从Z到Y，以及X。
+    // if (F) {
+    //     dim_id = DIMENSION_SIZE - 1 - d;
+    // }
+    // dim_id = comm::DIMENSION_SIZE - 1 - d;
+
+    num_send[dim_id] = packer.sendLength2(dim_id, exchange_ghost, *p_current_surface, &send_count);
+    assert(num_send[dim_id] >= 0); // todo remove
+    //kiwi::logs::v(" ", "00000000000000000000000000000 .\n" );
+    //if(num_send[dim_id] > 0){
+    send_buff = new ChangeLattice[num_send[dim_id]];
+    // 将这次要发送的数据复制到send_buff
+    // printf("d:%d 3333333333\n",d);
+    packer.onSend2(send_buff, exchange_ghost, dim_id, *p_current_surface, &send_count);
+
+    // send and received data.
+    int &numsend = num_send[dim_id];
+
+    // 将send_buff中的数据单向发送到send_ranks[dim_id]进程中
+    MPI_Isend(send_buff, numsend, data_type, ranks_send[dim_id], SingleSideForwardingTag2,
+              SimulationDomain::comm_sim_pro.comm, &send_requests[dim_id]);
+    //}
+    // MPI_Barrier(SimulationDomain::comm_sim_pro.comm);
+    // kiwi::logs::v(" ", "1111111111111111111111111111 .\n" );
+    int numrecv = 0;
+    // printf("d:%d 44444444\n",d);
+    // int flag;
+    // test the status of neighbor process. 测试邻居进程的状态
+    //MPI_Iprobe(ranks_recv[dim_id], SingleSideForwardingTag2, SimulationDomain::comm_sim_pro.comm, &flag, &status);
+    MPI_Probe(ranks_recv[dim_id], SingleSideForwardingTag2, SimulationDomain::comm_sim_pro.comm, &status);
+    //kiwi::logs::v(" ", "333333333333333333333333333333333 .\n" );
+    //assert(status.MPI_SOURCE == ranks_recv[dim_id]);
+    //assert(status.MPI_TAG == SingleSideForwardingTag2);
+    // test the data length to be received. 获取要接收的数据的量的大小
+    //if(flag){
+    // printf("d:%d 5555555555\n",d);
+    MPI_Get_count(&status, data_type, &numrecv);
+    // initialize receive buffer via receiving size.
+    // the receiving length is get bt MPI_Probe from its neighbour process.
+    assert(numrecv >= 0);  // todo remove
+    //kiwi::logs::v(" ", "2222222222222222222222222222222 .\n");
+    //if(numrecv > 0){
+    // 从recv_ranks[dim_id]进程接收数据到receive_buff中
+    // printf("d:%d 666666666\n",d);
+    receive_buff = new ChangeLattice[numrecv];
+    num_receive[dim_id] = numrecv;
+    MPI_Irecv(receive_buff, numrecv, data_type, ranks_recv[dim_id],
+              SingleSideForwardingTag2, SimulationDomain::comm_sim_pro.comm, &recv_requests[dim_id]);
+
+    MPI_Wait(&send_requests[dim_id], &send_statuses[dim_id]);
+    MPI_Wait(&recv_requests[dim_id], &recv_statuses[dim_id]);
+    //将接收到的数据存到_lattices中，也就是更新全局的lattices信息
+    // int receive_len = recv_regions[dim_id];
+    // printf("start transfer\n");
+    // if(num_receive[dim_id] -1 > 0)
+    for(int i=0;i<num_receive[dim_id];i++)
+      printf("r_buffer (%ld,%ld,%ld)\t",receive_buff[i].x,receive_buff[i].y,receive_buff[i].z);
+    printf("\n");
+    packer.transfer_buffer_to_GPU(receive_buff, num_receive[dim_id], dim_id, p_domain->sub_box_lattice_size, p_domain->neighbour_local_sub_box, cur_sector.id);
+    packer.onReceive2(receive_buff, recv_regions[dim_id], num_receive[dim_id], dim_id, exchange_ghost, 
+                      p_domain->sub_box_lattice_size, p_domain->neighbour_local_sub_box, cur_sector.id, 
+                      exchange_surface_x, exchange_surface_y, exchange_surface_z, p_domain);
+
+    // release buffer
+    //if(num_send[dim_id] > 0) delete[] send_buff;
+    delete[] send_buff;
+    delete[] receive_buff;
+    //if(numrecv > 0) delete[] receive_buff;
+  
+  }
+    // all finished
+    packer.onFinish();
+  
+}
 
 template <class PKg, class Ins> void SubLattice::syncNextSectorGhostRegions(Ins &pk_inst, 
                                                                             std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_x,

@@ -34,19 +34,26 @@ void clear_exchange_surface_gpu(){
     }
 }
 
-__global__ void syncSimRegions_gpu(int sector_id,int next_sector_id){
-    const int dims[commGPU::DIMENSION_SIZE] = {commGPU::DIM_X,commGPU::DIM_Y,commGPU::DIM_Z};
-
-    type_comm_lat_regions_GPU send_regions;
-    type_comm_lat_regions_GPU recv_regions;
-
-    for (int d = 0; d < commGPU::DIMENSION_SIZE; d++) {
-    // cur_sector.id是当前扇区的id
-    send_regions[d] = commGPU::fwCommSectorRecvRegion_GPU(cur_sector.id, dims[d], p_domain->lattice_size_ghost,
-                                                   p_domain->local_split_coord, p_domain->local_sub_box_lattice_region);
-    }
+__global__ void pack_exchange_data_kernel(
+    GPUHashSet* hash_set,
+    ChangeLattice_GPU* send_buffer,
+    int max_size) {
+    
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= max_size) return;
+    
+    // Iterate through the hash set (simplified for illustration, actual implementation depends on GPUHashSet structure)
+    // Assuming GPUHashSet has a way to retrieve keys/values linearly or we iterate through capacity
+    // For now, using a placeholder logic as GPUHashSet internal structure access is needed
+    // In a real scenario, we might need an index map or atomic counter to pack dense data
 }
 
+void syncSimRegions_gpu(int sector_id,int next_sector_id){
+
+}
+void addexchange_surface_gpu(int sector_id,int next_sector_id){
+   
+}
 namespace commGPU {
     __host__ Region_GPU<int>* fwCommSectorSendRegion_GPU(
         const unsigned int sector_id, const unsigned int dim,

@@ -817,6 +817,26 @@ void ABVIModel::addExchange_ghost(const _type_lattice_id& latticeId, const unsig
     }
   }
 }
+void ABVIModel::addExchange_ghostGPU(const _type_lattice_id latticeIds[] const unsigned int num, const unsigned int sector_id){
+  for(int i=0;i<num;i++){
+    _type_lattice_id latticeId = latticeIds[i];
+    _type_lattice_id x = latticeId % box->lattice_list->meta.size_x;
+    _type_lattice_id y = (latticeId / box->lattice_list->meta.size_x) % box->lattice_list->meta.size_y;
+    _type_lattice_id z = latticeId / (box->lattice_list->meta.size_x * box->lattice_list->meta.size_y);
+
+    for(int i = 0; i < 7; i++) {
+      if(ghost_region[sector_id * 7 + i].x_low <= x && x < ghost_region[sector_id * 7 + i].x_high && 
+        ghost_region[sector_id * 7 + i].y_low <= y && y < ghost_region[sector_id * 7 + i].y_high && 
+        ghost_region[sector_id * 7 + i].z_low <= z && z < ghost_region[sector_id * 7 + i].z_high) {
+
+        // if(!exchange_ghost[i].count(latticeId)) exchange_ghost[i].emplace(latticeId);
+        // break;
+        addexchange_ghost_gpu(i, latticeId);
+        break;
+      }
+    }
+  }
+}
 
 void ABVIModel::addExchange_surface(_type_lattice_id surface_id) {
   _type_lattice_id surface_x = surface_id % box->lattice_list->meta.size_x;
@@ -854,6 +874,49 @@ void ABVIModel::addExchange_surface(_type_lattice_id surface_id) {
             auto it_from = exchange_surface_z[sect].find(surface_id);
             if(it_from == exchange_surface_z[sect].end()) exchange_surface_z[sect].emplace(surface_id);
           }
+        }
+      }
+    }
+  }
+}
+
+void ABVIModel::addExchange_surfaceGPU(_type_lattice_id surface_id) {
+  _type_lattice_id surface_x = surface_id % box->lattice_list->meta.size_x;
+  _type_lattice_id surface_y = (surface_id / box->lattice_list->meta.size_x) % box->lattice_list->meta.size_y;
+  _type_lattice_id surface_z = surface_id / (box->lattice_list->meta.size_x * box->lattice_list->meta.size_y);
+  const int dims[comm::DIMENSION_SIZE] = {comm::DIM_X, comm::DIM_Y, comm::DIM_Z};
+  // todo the regions can be static.
+  std::array<std::vector<comm::Region<comm::_type_lattice_coord>>, comm::DIMENSION_SIZE> send_regions; // send regions in each dimension
+  _type_lattice_size x_low;
+  _type_lattice_size y_low;
+  _type_lattice_size z_low;
+  _type_lattice_size x_high;
+  _type_lattice_size y_high;
+  _type_lattice_size z_high;
+  for (int sect = 0; sect < 8; sect++) {
+    for (int d = 0; d < comm::DIMENSION_SIZE; d++) {
+      send_regions[d] = comm::fwCommSectorSendRegion(sect, dims[d], p_domain->lattice_size_ghost,
+                                                     p_domain->local_split_coord, p_domain->local_sub_box_lattice_region);
+      for (auto &r : send_regions[d]) {
+        x_low = 2 * r.x_low;
+        y_low = r.y_low;
+        z_low = r.z_low;
+        x_high = 2 * r.x_high;
+        y_high = r.y_high;
+        z_high = r.z_high;
+    
+        if(x_low <= surface_x && surface_x < x_high && y_low <= surface_y && surface_y < y_high && z_low <= surface_z && surface_z < z_high){
+          // if(d == comm::DIM_X){
+          //   auto it_from = exchange_surface_x[sect].find(surface_id);
+          //   if(it_from == exchange_surface_x[sect].end()) exchange_surface_x[sect].emplace(surface_id);
+          // }else if(d == comm::DIM_Y) {
+          //   auto it_from = exchange_surface_y[sect].find(surface_id);
+          //   if(it_from == exchange_surface_y[sect].end()) exchange_surface_y[sect].emplace(surface_id);
+          // }else {
+          //   auto it_from = exchange_surface_z[sect].find(surface_id);
+          //   if(it_from == exchange_surface_z[sect].end()) exchange_surface_z[sect].emplace(surface_id);
+          // }
+          
         }
       }
     }

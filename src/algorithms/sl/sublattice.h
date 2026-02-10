@@ -93,6 +93,8 @@ private:
   template <class PKs, class Ins> void syncSimRegions(Ins &pk_inst, std::array<std::unordered_set<_type_lattice_id>, 7>& exchange_ghost, std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_x,
                                                       std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_y, std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_z);
 
+  template <class PKs, class Ins> void syncSimRegionsGPU(Ins &pk_inst, std::array<std::unordered_set<_type_lattice_id>, 7>& exchange_ghost, std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_x,
+                                                      std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_y, std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_z);
 
   template <class PKs, class Ins> void syncSimGohstRegionsCombine(Ins &pk_inst, std::array<std::unordered_set<_type_lattice_id>, 7>& exchange_ghost, 
                                                                   std::array<std::unordered_set<_type_lattice_id>, 8>& exchange_surface_x,

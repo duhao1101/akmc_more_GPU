@@ -586,6 +586,8 @@ void selectAndPerformEventGPU(double excepted_rand, int rank, _type_lattice_coun
   if (lattice_list->meta.isSurfaceLat(h_event->from_id)) add_surface(h_event->from_id, exchange_surface_x, exchange_surface_y, exchange_surface_z);
   if (lattice_list->meta.isSurfaceLat(h_event->to_id)) add_surface(h_event->to_id, exchange_surface_x, exchange_surface_y, exchange_surface_z);
 }
+
+
 __global__ void setGlobalPointer(dev_meta *meta,
                             GPUHashSet *MoRe_Hash,GPUHashSet *MoMo_Hash,
                             GPUHashSet *Re_Hash,GPUHashSet *V_Hash,GPUHashSet *Busy_Set_Hash,
@@ -1896,3 +1898,52 @@ void transferBufferToGPU2(ChangeLattice *buffer, int receive_len, const int dime
     // // hipLaunchKernelGGL(print_g_Pair_Atoms,1,1,0,0,arr_size);
     // hipDeviceSynchronize();
 }
+__global__ inline void add_exchange_ghost_device(int ghost_id, long int latticeId) {
+    // 检查索引合法性（可选，根据你的场景决定是否需要）
+    if (ghost_id < 0 || ghost_id >= 7) return;
+
+    // 1. 获取对应索引的 GPUHashSet 结构体地址
+    GPUHashSet* target_set = &g_exchange_ghost_Hash[ghost_id];
+
+    // 2. 执行包含检查和原子插入
+    // 注意：hash_set_insert_atom_op 内部通常已经包含了存在性检查
+    // 如果你希望逻辑更严谨且 hash_set_insert_atom_op 成功返回 1，失败返回 0
+    if (!hash_set_contains(target_set, latticeId)) {
+        hash_set_insert_atom_op(target_set, latticeId);
+    }
+}
+
+__global__ inline void add_exchange_surface_device(int dim_id,unsigned int sector_id,long int latticeId){
+  // if (sector_id < 0 || sector_id >= 7) return;
+  if(dim_id == 0 ){
+    GPUHashSet* target_set = &g_exchange_surface_x_Hash[sector_id];
+    if (!hash_set_contains(target_set, latticeId)) {
+        hash_set_insert_atom_op(target_set, latticeId);
+    }
+  }
+  if(dim_id == 1){
+    GPUHashSet* target_set = &g_exchange_surface_y_Hash[sector_id];
+    if (!hash_set_contains(target_set, latticeId)) {
+        hash_set_insert_atom_op(target_set, latticeId);
+    }
+  }
+  if(dim_id == 2){
+    GPUHashSet* target_set = &g_exchange_surface_z_Hash[sector_id];
+    if (!hash_set_contains(target_set, latticeId)) {
+        hash_set_insert_atom_op(target_set, latticeId);
+    }
+  }
+}
+void addexchange_ghost_gpu(int ghost_id, _type_lattice_id latticeId){
+    //TODO:在更改哈希表后将此函数改为多线程
+    hipLaunchKernelGGL(add_exchange_ghost_device, 1, 1, 0, 0, ghost_id,latticeId);
+}
+
+void addexchange_surface_gpu(int dim_id,unsigned int sector_id, _type_lattice_id latticeId){
+    //TODO:在更改哈希表后将此函数改为多线程
+    hipLaunchKernelGGL(add_exchange_surface_device, 1, 1, 0, 0, dim_id,sector_id,latticeId);
+}
+
+
+
+
