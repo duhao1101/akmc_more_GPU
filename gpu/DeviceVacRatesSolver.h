@@ -95,6 +95,10 @@ struct dev_meta{
   int local_base_id = 0;
 
   _type_lattice_coord regions[48];
+
+   _type_lattice_size_GPU sector_lattice_size_GPU[3];
+   _type_lattice_coord_GPU local_split_coord_GPU[3];
+   Region_GPU<_type_lattice_coord_GPU> local_sub_box_lattice_region_GPU;
 };
 
 struct GPUHashSet {

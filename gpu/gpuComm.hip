@@ -33,3 +33,32 @@ void clear_exchange_surface_gpu(){
         g_exchange_surface_z_Hash[i]->clear();
     }
 }
+
+__global__ void syncSimRegions_gpu(int sector_id,int next_sector_id){
+    const int dims[commGPU::DIMENSION_SIZE] = {commGPU::DIM_X,commGPU::DIM_Y,commGPU::DIM_Z};
+
+    type_comm_lat_regions_GPU send_regions;
+    type_comm_lat_regions_GPU recv_regions;
+
+    for (int d = 0; d < commGPU::DIMENSION_SIZE; d++) {
+    // cur_sector.id是当前扇区的id
+    send_regions[d] = commGPU::fwCommSectorRecvRegion_GPU(cur_sector.id, dims[d], p_domain->lattice_size_ghost,
+                                                   p_domain->local_split_coord, p_domain->local_sub_box_lattice_region);
+    }
+}
+
+namespace commGPU {
+    __host__ Region_GPU<int>* fwCommSectorSendRegion_GPU(
+        const unsigned int sector_id, const unsigned int dim,
+        const int ghost_size[3], const int split_coord[3],
+        const Region_GPU<int> local_box_region) {
+        
+    }
+
+    __host__ __device__ Region_GPU<int>* fwCommSectorRecvRegion_GPU(
+        const unsigned int sector_id, const unsigned int dim,
+        const int ghost_size[3], const int split_coord[3],
+        const Region_GPU<int> local_box_region) {
+        return nullptr;
+    }
+}

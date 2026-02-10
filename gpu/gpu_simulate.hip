@@ -1163,8 +1163,13 @@ void gpu_prepare(double& v, double& T, LatticesList *p_list, comm::ColoredDomain
   p_domain = _p_domain;
   h_config[0] = v;   // v
   h_config[1] = T;   // T
-  std::vector<long int> region_msg(8 * 6);
-
+  std::vector<long int> region_msg(48);//8 sector * 6 data
+  std::vector<_type_lattice_size_GPU> sector_lattice_size_GPU(3);
+  std::vector<_type_lattice_coord_GPU> local_split_coord_GPU(3);
+  Region_GPU<_type_lattice_coord_GPU> local_sub_box_lattice_region_GPU;
+  //TODO:p_domain->lattice_size_ghost
+  // p_domain->local_split_coord
+  // p_domain->local_sub_box_lattice_region
   
   int index =0;
   for(auto region_sector:p_domain->local_sector_region){
@@ -1177,6 +1182,20 @@ void gpu_prepare(double& v, double& T, LatticesList *p_list, comm::ColoredDomain
     index++;
   }
   index = 0;
+
+  meta.sector_lattice_size_GPU[0] = p_domain->lattice_size_ghost[0];
+  meta.sector_lattice_size_GPU[1] = p_domain->lattice_size_ghost[1];
+  meta.sector_lattice_size_GPU[2] = p_domain->lattice_size_ghost[2];
+  meta.local_split_coord_GPU[0] = p_domain->local_split_coord[0];
+  meta.local_split_coord_GPU[1] = p_domain->local_split_coord[1];
+  meta.local_split_coord_GPU[2] = p_domain->local_split_coord[2];
+  meta.local_sub_box_lattice_region_GPU.x_low = p_domain->local_sub_box_lattice_region.x_low;
+  meta.local_sub_box_lattice_region_GPU.x_high = p_domain->local_sub_box_lattice_region.x_high;
+  meta.local_sub_box_lattice_region_GPU.y_low = p_domain->local_sub_box_lattice_region.y_low;
+  meta.local_sub_box_lattice_region_GPU.y_high = p_domain->local_sub_box_lattice_region.y_high;
+  meta.local_sub_box_lattice_region_GPU.z_low = p_domain->local_sub_box_lattice_region.z_low;
+  meta.local_sub_box_lattice_region_GPU.z_high = p_domain->local_sub_box_lattice_region.z_high;
+  
   printf("init region msg \n");
   HANDLE_HIP(hipMalloc((void**)&d_sum_rates, sizeof(double)));
   HANDLE_HIP(hipMalloc((void**)&d_event, sizeof(dev_event)));
