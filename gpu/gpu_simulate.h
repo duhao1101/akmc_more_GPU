@@ -51,6 +51,8 @@ void finalize_gpu_comm();
 void clear_exchange_ghost_gpu();
 void clear_exchange_surface_gpu();
 
+void onsend2_gpu(int dim_id,unsigned int next_sector_id);
+
 extern ncclComm_t gpu_comm;
 
 void gpu_final();

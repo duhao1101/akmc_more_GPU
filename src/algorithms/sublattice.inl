@@ -660,6 +660,7 @@ template <class PKs, class Ins> void SubLattice::syncSimRegionsGPU(Ins &pk_inst,
     // dim_id = comm::DIMENSION_SIZE - 1 - d;
 
     num_send[dim_id] = packer.sendLength2(dim_id, exchange_ghost, *p_current_surface, &send_count);
+    //获取当前方向的发送总量
     assert(num_send[dim_id] >= 0); // todo remove
     //kiwi::logs::v(" ", "00000000000000000000000000000 .\n" );
     //if(num_send[dim_id] > 0){

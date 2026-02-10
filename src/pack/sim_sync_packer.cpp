@@ -87,6 +87,9 @@ const int SimSyncPacker::sendLength2(const int dimension, std::array<std::unorde
   return size_send;
 }
 
+void SimSyncPacker::onSend2GPU(){
+                                
+}
 
 void SimSyncPacker::onSend2(ChangeLattice *buffer, std::array<std::unordered_set<_type_lattice_id>, 7>& exchange_ghost, const int dimension, 
                             std::unordered_set<_type_lattice_id>& now_exchange_surface_x, ChangeLattice *send_count) {
@@ -98,7 +101,6 @@ void SimSyncPacker::onSend2(ChangeLattice *buffer, std::array<std::unordered_set
       buffer[len].z = latticeId / (lats->meta.size_x * lats->meta.size_y);
       buffer[len].type._type = lats->getType(latticeId);
       len++;
-
       // buffer[len++] = lattice;
     }
     for (const auto& latticeId : exchange_ghost[5]) {

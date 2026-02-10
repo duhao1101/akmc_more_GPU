@@ -276,6 +276,7 @@ void ABVIModel::recb_solver(std::vector<_type_lattice_id>id, const lat_region& r
 
     //surface和ghost区每次都要更新
     for(int i = 0;i<sizes[0];i++){
+      //TODO:检查一下这里size的长度是否合理？
       if(box->lattice_list->h_ghost_Hash[i] != -1 && box->lattice_list->h_ghost_Hash[i] != -2){
       // if(!box->lattice_list->more_hash.count(h_MoRe_Hash[i]))
       if(box->lattice_list->meta.isGhostLat(box->lattice_list->h_ghost_Hash[i])){
@@ -819,6 +820,7 @@ void ABVIModel::addExchange_ghost(const _type_lattice_id& latticeId, const unsig
 }
 void ABVIModel::addExchange_ghostGPU(const _type_lattice_id latticeIds[] const unsigned int num, const unsigned int sector_id){
   for(int i=0;i<num;i++){
+    
     _type_lattice_id latticeId = latticeIds[i];
     _type_lattice_id x = latticeId % box->lattice_list->meta.size_x;
     _type_lattice_id y = (latticeId / box->lattice_list->meta.size_x) % box->lattice_list->meta.size_y;
@@ -916,7 +918,7 @@ void ABVIModel::addExchange_surfaceGPU(_type_lattice_id surface_id) {
           //   auto it_from = exchange_surface_z[sect].find(surface_id);
           //   if(it_from == exchange_surface_z[sect].end()) exchange_surface_z[sect].emplace(surface_id);
           // }
-          
+
         }
       }
     }

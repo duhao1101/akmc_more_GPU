@@ -103,7 +103,7 @@ struct dev_meta{
 
 struct GPUHashSet {
     long int* keys;  // 存储集合元素的数组
-    int capacity;  // 哈希表总容量
+    int capacity;  // 哈希表总容量//TODO:capcity 需要改long?
     long int empty_flag;  // 空槽标记值
     long int tombstone_flag;  // 删除标记值
 };
