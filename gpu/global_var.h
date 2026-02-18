@@ -37,10 +37,10 @@ namespace commGPU {
         T x_low, y_low, z_low;
         T x_high, y_high, z_high;
 
-        __host__ __device__ Region()
+        __host__ __device__ Region_GPU()
             : x_low(0), y_low(0), z_low(0), x_high(0), y_high(0), z_high(0) {}
 
-        __host__ __device__ Region(T xl, T yl, T zl, T xh, T yh, T zh)
+        __host__ __device__ Region_GPU(T xl, T yl, T zl, T xh, T yh, T zh)
             : x_low(xl), y_low(yl), z_low(zl), x_high(xh), y_high(yh), z_high(zh) {}
 
         __host__ __device__ inline bool isIn(const T x, const T y, const T z) const {

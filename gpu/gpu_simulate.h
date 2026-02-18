@@ -55,6 +55,30 @@ void onsend2_gpu(int dim_id,unsigned int next_sector_id);
 
 extern ncclComm_t gpu_comm;
 
+namespace gpuComm {
+hipStream_t stream();
+ncclResult_t barrier(hipStream_t s);
+void initSendRegions(hipStream_t s);
+
+bool ensureBuffer(void **d_ptr, size_t *capacity_bytes, size_t need_bytes, int device_id, const char *label);
+ncclResult_t sendRecvU64(const unsigned long long *send_u64, int peer_send, unsigned long long *recv_u64, int peer_recv, hipStream_t s);
+ncclResult_t sendRecvBytes(const void *sendbuf, size_t send_bytes, int peer_send, void *recvbuf, size_t recv_bytes, int peer_recv, hipStream_t s);
+
+void calcSimSendLen(int dim_id, unsigned int next_sector_id, unsigned long long *d_len_out, hipStream_t s);
+void calcGhostSendLen(int dim_id, unsigned int next_sector_id, unsigned long long *d_len_out, hipStream_t s);
+
+void packSim(ChangeLattice_GPU *d_buffer, size_t capacity_elems, int dim_id, unsigned int next_sector_id, unsigned long long *d_len_out, hipStream_t s);
+void unpackSim(const ChangeLattice_GPU *d_buffer, int receive_len, int dimension,
+              _type_lattice_count sub0, _type_lattice_count sub1, _type_lattice_count sub2,
+              _type_lattice_count nei0, _type_lattice_count nei1, _type_lattice_count nei2,
+              unsigned int id, hipStream_t s);
+void packGhost(ChangeLattice_GPU *d_buffer, size_t capacity_elems, int dim_id, unsigned int next_sector_id, unsigned long long *d_len_out, hipStream_t s);
+void unpackGhost(const ChangeLattice_GPU *d_buffer, int receive_len, int dimension,
+                _type_lattice_count sub0, _type_lattice_count sub1, _type_lattice_count sub2,
+                _type_lattice_count nei0, _type_lattice_count nei1, _type_lattice_count nei2,
+                unsigned int id, hipStream_t s);
+}
+
 void gpu_final();
 
 void gpu_prepare(double& v, double& T, LatticesList *p_list, comm::ColoredDomain *_p_domain,

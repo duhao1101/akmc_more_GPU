@@ -30,15 +30,36 @@ void SubLattice::startTimeLoopGPU(Ins pk_inst, ModelAdapter<E> *p_model, EventHo
     p_model->p_domain->sub_box_lattice_size[2]);
   }
 
-  MPI_Barrier(SimulationDomain::comm_sim_pro.comm);
+  hipStream_t comm_stream = gpuComm::stream();
+  static bool comm_inited = false;
+  static unsigned long long *d_send_len = nullptr;
+  static unsigned long long *d_recv_len = nullptr;
+  static void *d_sim_send_buf[comm::DIMENSION_SIZE] = {nullptr, nullptr, nullptr};
+  static void *d_sim_recv_buf[comm::DIMENSION_SIZE] = {nullptr, nullptr, nullptr};
+  static size_t sim_send_cap_b[comm::DIMENSION_SIZE] = {0, 0, 0};
+  static size_t sim_recv_cap_b[comm::DIMENSION_SIZE] = {0, 0, 0};
+  static void *d_ghost_send_buf[comm::DIMENSION_SIZE] = {nullptr, nullptr, nullptr};
+  static void *d_ghost_recv_buf[comm::DIMENSION_SIZE] = {nullptr, nullptr, nullptr};
+  static size_t ghost_send_cap_b[comm::DIMENSION_SIZE] = {0, 0, 0};
+  static size_t ghost_recv_cap_b[comm::DIMENSION_SIZE] = {0, 0, 0};
+  if (!comm_inited) {
+    hipMalloc(&d_send_len, sizeof(unsigned long long));
+    hipMalloc(&d_recv_len, sizeof(unsigned long long));
+    gpuComm::initSendRegions(comm_stream);
+    comm_inited = true;
+  }
+  gpuComm::barrier(comm_stream);
+  hipStreamSynchronize(comm_stream);
     for (int64_t step = 0; step < time_steps; step++) { // time steps loop
           for (int sect = 0; sect < SECTORS_NUM; sect++) {
 
             const double step_threshold_time = static_cast<double>(step + 1) * T - sec_meta.sector_itl->evolution_time; 
             double sector_time = 0.0;
             
-            p_model->clear_exchange_ghost();   //TODO:改为清除GPU的exchange_ghost
-            p_model->clear_exchange_surface((*sec_meta.sector_itl).id);//TODO:同上
+            p_model->clear_exchange_ghost();
+            p_model->clear_exchange_surface((*sec_meta.sector_itl).id);
+            clear_exchange_ghost_gpu();
+            clear_exchange_surface_gpu();
                   // sector loop SECTORS_NUM = 8 依据同步子域算法，在每个进程的区域内再进行子域的划分(一个8个子域)
             if(SimulationDomain::comm_sim_pro.own_rank == 0) kiwi::logs::v(" ", " step is : {} sect is : {} starting !!!.\n", step, sect);
             for(int ir = 0; ir < 1; ir++) {
@@ -54,9 +75,115 @@ void SubLattice::startTimeLoopGPU(Ins pk_inst, ModelAdapter<E> *p_model, EventHo
               recbPerformWrapper(p_model, (*sec_meta.sector_itl).id);
             }
             sec_meta.sector_itl->evolution_time += sector_time;
-            //TODO:替换GPU的syncSimRegions和syncNextSectorGhostRegions
-            syncSimRegions<PKs>(pk_inst, p_model->exchange_ghost, p_model->exchange_surface_x, p_model->exchange_surface_y, p_model->exchange_surface_z);
-            syncNextSectorGhostRegions<PKg>(pk_inst, p_model->exchange_surface_x, p_model->exchange_surface_y, p_model->exchange_surface_z); // communicate ghost area data of next sector in
+            const type_sector cur_sector = (*sec_meta.sector_itl);
+            const type_sector next_sector = sec_meta.sector_itl.next();
+            const comm::ColoredDomain *p_domain = p_model->p_domain;
+            const std::array<unsigned int, comm::DIMENSION_SIZE> sim_send_dirs = ssfdCommRecvDirs(cur_sector.id);
+            const std::array<unsigned int, comm::DIMENSION_SIZE> sim_recv_dirs = ssfdCommSendDirs(cur_sector.id);
+            const std::array<unsigned int, comm::DIMENSION_SIZE> sim_ranks_send = {
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_X][sim_send_dirs[0]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Y][sim_send_dirs[1]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Z][sim_send_dirs[2]]),
+            };
+            const std::array<unsigned int, comm::DIMENSION_SIZE> sim_ranks_recv = {
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_X][sim_recv_dirs[0]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Y][sim_recv_dirs[1]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Z][sim_recv_dirs[2]]),
+            };
+            // ----------------------------------------------------------------------------------
+            // GPU 通信流程：Surface (Sim Regions) 同步
+            // 对应 CPU 代码：syncSimRegions (L350-L529)
+            // 差异点：
+            // 1. CPU 使用 MPI_Probe/Get_count 探测长度 -> GPU 使用 gpuComm::sendRecvU64 交换长度
+            // 2. CPU 使用 MPI_Isend/Irecv -> GPU 使用 NCCL P2P (gpuComm::sendRecvBytes)
+            // 3. CPU 序列化到 Host Buffer -> GPU 序列化到 Device Buffer (ChangeLattice_GPU)
+            // 4. 数据打包格式一致：[Data..., TailCount(cx, cy, cz)]
+            // ----------------------------------------------------------------------------------
+            for (int dim_id = 0; dim_id < comm::DIMENSION_SIZE; dim_id++) {
+              // 1. 计算发送长度 (对应 SimSyncPacker::sendLength2)
+              gpuComm::calcSimSendLen(dim_id, next_sector.id, d_send_len, comm_stream);
+              // 2. 交换长度 (对应 CPU 的 MPI_Probe 探测机制，此处显式交换)
+              gpuComm::sendRecvU64(d_send_len, (int)sim_ranks_send[dim_id], d_recv_len, (int)sim_ranks_recv[dim_id], comm_stream);
+              
+              // 3. 异步获取长度到 Host (用于显存管理和 Launch Kernel 参数)
+              unsigned long long h_send_len = 0;
+              unsigned long long h_recv_len = 0;
+              hipMemcpyAsync(&h_send_len, d_send_len, sizeof(unsigned long long), hipMemcpyDeviceToHost, comm_stream);
+              hipMemcpyAsync(&h_recv_len, d_recv_len, sizeof(unsigned long long), hipMemcpyDeviceToHost, comm_stream);
+              hipStreamSynchronize(comm_stream); // 必须同步以获取 h_send_len/h_recv_len
+              
+              // 4. 准备缓冲区 (对应 CPU 的 new ChangeLattice[] 或 vector resize)
+              const int device_id = SimulationDomain::comm_sim_pro.own_rank;
+              const size_t send_bytes = (size_t)h_send_len * sizeof(ChangeLattice_GPU);
+              const size_t recv_bytes = (size_t)h_recv_len * sizeof(ChangeLattice_GPU);
+              gpuComm::ensureBuffer(&d_sim_send_buf[dim_id], &sim_send_cap_b[dim_id], send_bytes, device_id, "sim_send");
+              gpuComm::ensureBuffer(&d_sim_recv_buf[dim_id], &sim_recv_cap_b[dim_id], recv_bytes, device_id, "sim_recv");
+              
+              // 5. 打包数据 (对应 SimSyncPacker::onSend2)
+              gpuComm::packSim((ChangeLattice_GPU *)d_sim_send_buf[dim_id], (size_t)h_send_len, dim_id, next_sector.id, d_send_len, comm_stream);
+              
+              // 6. 执行通信 (对应 MPI_Isend/Irecv)
+              gpuComm::sendRecvBytes(d_sim_send_buf[dim_id], send_bytes, (int)sim_ranks_send[dim_id],
+                                    d_sim_recv_buf[dim_id], recv_bytes, (int)sim_ranks_recv[dim_id], comm_stream);
+              
+              // 7. 解包数据 (对应 SimSyncPacker::onReceive2)
+              // 注意：GPU 解包会自动读取 buffer 尾部的 cx,cy,cz 计数进行分段归类，与 CPU 逻辑一致
+              gpuComm::unpackSim((const ChangeLattice_GPU *)d_sim_recv_buf[dim_id], (int)h_recv_len, dim_id,
+                                p_domain->sub_box_lattice_size[0], p_domain->sub_box_lattice_size[1], p_domain->sub_box_lattice_size[2],
+                                p_domain->neighbour_local_sub_box[0], p_domain->neighbour_local_sub_box[1], p_domain->neighbour_local_sub_box[2],
+                                cur_sector.id, comm_stream);
+            }
+
+            // ----------------------------------------------------------------------------------
+            // GPU 通信流程：Ghost (Ghost Regions) 同步
+            // 对应 CPU 代码：syncNextSectorGhostRegions (L732-L840)
+            // ----------------------------------------------------------------------------------
+            const std::array<unsigned int, comm::DIMENSION_SIZE> ghost_send_dirs = ssfdCommSendDirs(next_sector.id);
+            const std::array<unsigned int, comm::DIMENSION_SIZE> ghost_recv_dirs = ssfdCommRecvDirs(next_sector.id);
+            const std::array<unsigned int, comm::DIMENSION_SIZE> ghost_ranks_send = {
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_X][ghost_send_dirs[0]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Y][ghost_send_dirs[1]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Z][ghost_send_dirs[2]]),
+            };
+            const std::array<unsigned int, comm::DIMENSION_SIZE> ghost_ranks_recv = {
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_X][ghost_recv_dirs[0]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Y][ghost_recv_dirs[1]]),
+                static_cast<unsigned int>(p_domain->rank_id_neighbours[comm::DIM_Z][ghost_recv_dirs[2]]),
+            };
+            for (int dim_id = 0; dim_id < comm::DIMENSION_SIZE; dim_id++) {
+              // 1. 计算发送长度 (对应 GhostSyncPacker::sendLength2)
+              gpuComm::calcGhostSendLen(dim_id, next_sector.id, d_send_len, comm_stream);
+              // 2. 交换长度
+              gpuComm::sendRecvU64(d_send_len, (int)ghost_ranks_send[dim_id], d_recv_len, (int)ghost_ranks_recv[dim_id], comm_stream);
+              
+              // 3. 异步获取长度
+              unsigned long long h_send_len = 0;
+              unsigned long long h_recv_len = 0;
+              hipMemcpyAsync(&h_send_len, d_send_len, sizeof(unsigned long long), hipMemcpyDeviceToHost, comm_stream);
+              hipMemcpyAsync(&h_recv_len, d_recv_len, sizeof(unsigned long long), hipMemcpyDeviceToHost, comm_stream);
+              hipStreamSynchronize(comm_stream);
+              
+              // 4. 准备缓冲区
+              const int device_id = SimulationDomain::comm_sim_pro.own_rank;
+              const size_t send_bytes = (size_t)h_send_len * sizeof(ChangeLattice_GPU);
+              const size_t recv_bytes = (size_t)h_recv_len * sizeof(ChangeLattice_GPU);
+              gpuComm::ensureBuffer(&d_ghost_send_buf[dim_id], &ghost_send_cap_b[dim_id], send_bytes, device_id, "ghost_send");
+              gpuComm::ensureBuffer(&d_ghost_recv_buf[dim_id], &ghost_recv_cap_b[dim_id], recv_bytes, device_id, "ghost_recv");
+              
+              // 5. 打包 (对应 GhostSyncPacker::onSend2 - 无尾部计数)
+              gpuComm::packGhost((ChangeLattice_GPU *)d_ghost_send_buf[dim_id], (size_t)h_send_len, dim_id, next_sector.id, d_send_len, comm_stream);
+              
+              // 6. 通信
+              gpuComm::sendRecvBytes(d_ghost_send_buf[dim_id], send_bytes, (int)ghost_ranks_send[dim_id],
+                                    d_ghost_recv_buf[dim_id], recv_bytes, (int)ghost_ranks_recv[dim_id], comm_stream);
+              
+              // 7. 解包 (对应 GhostSyncPacker::onReceive2)
+              gpuComm::unpackGhost((const ChangeLattice_GPU *)d_ghost_recv_buf[dim_id], (int)h_recv_len, dim_id,
+                                  p_domain->sub_box_lattice_size[0], p_domain->sub_box_lattice_size[1], p_domain->sub_box_lattice_size[2],
+                                  p_domain->neighbour_local_sub_box[0], p_domain->neighbour_local_sub_box[1], p_domain->neighbour_local_sub_box[2],
+                                  next_sector.id, comm_stream);
+            }
+            hipStreamSynchronize(comm_stream);
 
             ++sec_meta.sector_itl;                    // update sector id. 更新扇区id。
             nextSector();  
