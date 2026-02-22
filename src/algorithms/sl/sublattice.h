@@ -58,6 +58,7 @@ public:
    */
   template <class PKg, class PKs, class Ins, typename E>
   void startTimeLoop(Ins pk_inst, ModelAdapter<E> *p_model, EventHooks *p_event_hooks);
+  template <class Ins, typename E>
   void startTimeLoopGPU(Ins pk_inst, ModelAdapter<E> *p_model, EventHooks *p_event_hooks);
 
 

@@ -1,11 +1,29 @@
 
-#include "gpu_simulate.h"
-#include "print_function.hip"
-#include "cal_utils.hip"
-#include "gpu_hash_op.hip"
+// #include "gpu_simulate.h"
+#include "print_function.h"
+#include "cal_utils.h"
 #include "../src/lattice/lattice.h"
 // #include <hiprand_kernel.h>
 // Global Variables
+
+//初始化
+__device__ GPUHashSet *g_MoRe_Hash = nullptr;
+__device__ GPUHashSet *g_MoMo_Hash = nullptr;
+__device__ GPUHashSet *g_Re_Hash = nullptr;
+__device__ GPUHashSet *g_V_Hash = nullptr;
+__device__ dev_meta   *g_meta = nullptr;
+__device__ GPUHashSet *g_Busy_Set = nullptr;
+__device__ GPUHashSet *g_surface_Hash = nullptr;
+__device__ GPUHashSet *g_ghost_Hash = nullptr;
+__device__ long int   *g_Pair_Atoms = nullptr;
+
+__device__ GPUHashSet g_exchange_ghost_Hash[GHOST_HASH_SIZE];
+__device__ GPUHashSet g_exchange_surface_x_Hash[SURFACE_HASH_SIZE];
+__device__ GPUHashSet g_exchange_surface_y_Hash[SURFACE_HASH_SIZE];
+__device__ GPUHashSet g_exchange_surface_z_Hash[SURFACE_HASH_SIZE];
+
+long int arr_size = 0;
+long int pair_atoms_size = 0;
 
 //这些都是GPU内部的全局变量
 namespace gpuSimulate {
@@ -161,6 +179,75 @@ __device__ double _2nnMapToSwitch(bonds::PairBond::bond_type bondType){
         // 处理默认情况
         return 0.0;
     }
+}
+
+__global__ void update_Pair_Atoms(int arr_size){
+    //这个函数用于更新g_pair_atoms
+    /*
+        一共有两种情况需要更新pair_Atoms
+        1,每次calcExchangePairs计算结束后如果发生了交换，则交换的位置要被更新到此函数中
+        2,通信过程中需要更新,
+        这个函数应用于第二种更新，第一种更新直接放到函数中执行就行
+    */
+    //todo 更新函数有问题
+    for(int i=0;i<arr_size;i++)
+        g_Pair_Atoms[i] = -1; 
+    int index = 0;
+    long int momo=0,more=0;
+    #ifdef DEBUG_MODE_GPU
+        printf("-------------MOMO_DATA-------------\n");
+    #endif
+    for(int i=0;i<g_MoMo_Hash->capacity;i++){
+        if(g_MoMo_Hash->keys[i]!=g_MoMo_Hash->empty_flag && g_MoMo_Hash->keys[i]!=g_MoMo_Hash->tombstone_flag){
+            g_Pair_Atoms[index++]=g_MoMo_Hash->keys[i];
+            printf("pair atom is MoMo,(%ld,%ld)",g_MoMo_Hash->keys[i],getType(g_MoMo_Hash->keys[i]));
+            if(!isGhostLat(g_MoMo_Hash->keys[i])){
+                #ifdef DEBUG_MODE_GPU
+                    printf("%ld\t",g_MoMo_Hash->keys[i]);
+                #endif
+                momo++;
+            }
+        }
+    }
+    #ifdef DEBUG_MODE_GPU
+        printf("\n");
+        printf("-------------MORe_DATA-------------\n");
+    #endif
+    for(int i=0;i<g_MoRe_Hash->capacity;i++){
+        if(g_MoRe_Hash->keys[i]!=g_MoRe_Hash->empty_flag && g_MoRe_Hash->keys[i]!=g_MoRe_Hash->tombstone_flag){
+            g_Pair_Atoms[index++]=g_MoRe_Hash->keys[i];
+            if(!isGhostLat(g_MoRe_Hash->keys[i])){
+                printf("pair atom is MoRe,(%ld,%ld)\n",g_MoRe_Hash->keys[i],getType(g_MoRe_Hash->keys[i]));
+                #ifdef DEBUG_MODE_GPU
+                    printf("%ld\t",g_MoRe_Hash->keys[i]);
+                #endif
+                more++;
+            }
+        }
+    }
+    int V=0;
+    #ifdef DEBUG_MODE_GPU
+        printf("-------------VAC_DATA-------------\n");
+    #endif
+    for(int i=0;i<g_V_Hash->capacity;i++){
+        if(g_V_Hash->keys[i]!=g_V_Hash->empty_flag && g_V_Hash->keys[i]!=g_V_Hash->tombstone_flag){
+            g_Pair_Atoms[index++]=g_V_Hash->keys[i];
+            if(!isGhostLat(g_V_Hash->keys[i])){
+                #ifdef DEBUG_MODE_GPU
+                    printf("%ld\t",g_V_Hash->keys[i]);
+                #endif
+                V++;
+            }
+        }
+    }
+    #ifdef DEBUG_MODE_GPU
+        printf("\n");
+        printf("momo num is :%ld\t",momo);
+        printf("more num is:%ld\n",more);
+        printf("vac num is:%ld\n",V);
+        printf("AFTER UPDATE atom_num is:%ld/%ld\n",index,arr_size);
+    #endif
+
 }
 
 __global__ void calcExchangeAtoms(dev_atom *atoms, const _type_lattice_count count){
@@ -1169,7 +1256,7 @@ void gpu_prepare(double& v, double& T, LatticesList *p_list, comm::ColoredDomain
   std::vector<long int> region_msg(48);//8 sector * 6 data
   std::vector<_type_lattice_size_GPU> sector_lattice_size_GPU(3);
   std::vector<_type_lattice_coord_GPU> local_split_coord_GPU(3);
-  Region_GPU<_type_lattice_coord_GPU> local_sub_box_lattice_region_GPU;
+  commGPU::Region_GPU<_type_lattice_coord_GPU> local_sub_box_lattice_region_GPU;
   //TODO:p_domain->lattice_size_ghost
   // p_domain->local_split_coord
   // p_domain->local_sub_box_lattice_region
@@ -1902,7 +1989,7 @@ void transferBufferToGPU2(ChangeLattice *buffer, int receive_len, const int dime
 __global__ inline void add_exchange_ghost_device(int ghost_id, long int latticeId) {
     // 检查索引合法性（可选，根据你的场景决定是否需要）
     if (ghost_id < 0 || ghost_id >= 7) return;
-    if(g_ghost_Hash[latticeId]! = -1 && g_ghost_Hash[latticeId]! = -2 ){
+    if(g_ghost_Hash->keys[latticeId] != -1 && g_ghost_Hash->keys[latticeId] != -2 ){
       // 1. 获取对应索引的 GPUHashSet 结构体地址
       GPUHashSet* target_set = &g_exchange_ghost_Hash[ghost_id];
 
@@ -1917,7 +2004,7 @@ __global__ inline void add_exchange_ghost_device(int ghost_id, long int latticeI
 
 __global__ inline void add_exchange_surface_device(int dim_id,unsigned int sector_id,long int latticeId){
   // if (sector_id < 0 || sector_id >= 7) return;
-  if(g_surface_Hash[latticeId]! = -1 && g_surface_Hash[latticeId]! = -2 ){
+  if(g_surface_Hash->keys[latticeId] != -1 && g_surface_Hash->keys[latticeId] != -2){
     if(dim_id == 0 ){
       GPUHashSet* target_set = &g_exchange_surface_x_Hash[sector_id];
       if (!hash_set_contains(target_set, latticeId)) {

@@ -46,6 +46,7 @@ public:
 
   void onSend2(ChangeLattice *buffer, std::array<std::unordered_set<_type_lattice_id>, 7>& exchange_ghost, const int dimension, 
                std::unordered_set<_type_lattice_id>& now_exchange_surface_x, ChangeLattice *send_count);
+  void onSend2GPU();
 
   static inline MPI_Datatype getMPI_DataType() { return mpi_types::_mpi_type_lattice_data; }
   

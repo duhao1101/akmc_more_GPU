@@ -1,5 +1,4 @@
-#include "gpu_simulate.h"
-#include "global_var.h"
+#include "cal_utils.h"
 
 
 __device__ void printHashTableKernel(GPUHashSet* table, int max_entries, bool verbose);
