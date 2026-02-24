@@ -2,7 +2,7 @@
 
 #include "gpu_simulate.h"
 
-__device__ void checkpointers() {
+__device__ inline void checkpointers() {
     // 检查g_MoRe_Hash指针
     if (g_MoRe_Hash == nullptr) {
         printf("ERROR: g_MoRe_Hash is NULL!\n");
@@ -68,7 +68,7 @@ __device__ void checkpointers() {
 }
 
 
-__device__ int hash_set_contains_debug(GPUHashSet* table, long int key) {
+__device__ inline int hash_set_contains_debug(GPUHashSet* table, long int key) {
     table = g_MoMo_Hash;
     if(table == nullptr)
         printf("momo is null1");
@@ -125,7 +125,7 @@ __device__ int hash_set_contains_debug(GPUHashSet* table, long int key) {
 }
 
 // 设备端存在性检查函数
-__device__ int hash_set_contains(GPUHashSet* table, long int key) {
+__device__ inline int hash_set_contains(GPUHashSet* table, long int key) {
     int i=0;
     int index = key % table->capacity;
     const int original_index = index;
@@ -149,12 +149,12 @@ __device__ int hash_set_contains(GPUHashSet* table, long int key) {
     }
 }
 
-__device__ int hash_set_find(long int key){
+__device__ inline int hash_set_find(long int key){
     return 0;
 }
 
 // 设备端插入函数（线程安全）
-__device__ int hash_set_insert(GPUHashSet* set, long int key) {
+__device__ inline int hash_set_insert(GPUHashSet* set, long int key) {
     int pos = abs(key) % set->capacity;  // 保持修正后的哈希计算
     int start_pos = pos;
     do {
@@ -175,7 +175,7 @@ __device__ int hash_set_insert(GPUHashSet* set, long int key) {
 }
 
 // 设备端删除函数（线程安全）
-__device__ int hash_set_remove(GPUHashSet* table,long int key) {
+__device__ inline int hash_set_remove(GPUHashSet* table,long int key) {
     int index = abs(key) % table->capacity;
     const int original_index = index;
 
@@ -194,7 +194,7 @@ __device__ int hash_set_remove(GPUHashSet* table,long int key) {
     return 0;
 }
 
-__device__ long atomicExch(long* address, long val) {
+__device__ inline long atomicExch(long* address, long val) {
     unsigned long long* addr_as_ull = reinterpret_cast<unsigned long long*>(address);
     unsigned long long val_as_ull = static_cast<unsigned long long>(val);
     
@@ -202,7 +202,7 @@ __device__ long atomicExch(long* address, long val) {
     return static_cast<long>(old_val);
 }
 // 辅助函数
-__device__ unsigned long long int_as_longlong(unsigned int low, unsigned int high) {
+__device__ inline unsigned long long int_as_longlong(unsigned int low, unsigned int high) {
     return ((unsigned long long)high << 32) | low;
 }
 
@@ -220,7 +220,7 @@ __device__ long atomicLoad(long* address) {
 }
 
 // 原子交换操作 - 支持long类型
-__device__ int hash_set_remove_atom_op(GPUHashSet* table, long key) {
+__device__ inline int hash_set_remove_atom_op(GPUHashSet* table, long key) {
     unsigned long long index = key % table->capacity;
     unsigned long long original_index = index;
     
@@ -244,7 +244,7 @@ __device__ int hash_set_remove_atom_op(GPUHashSet* table, long key) {
     return 0;
 }
 
-__device__ int hash_set_insert_atom_op(GPUHashSet* set, long int key) {
+__device__ inline int hash_set_insert_atom_op(GPUHashSet* set, long int key) {
     unsigned long long pos = key % set->capacity;  // 保持修正后的哈希计算
     unsigned long long start_pos = pos;
 

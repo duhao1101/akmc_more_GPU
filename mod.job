@@ -1,0 +1,31 @@
+#!/bin/bash
+#SBATCH -J misa-akmc
+#SBATCH -p hpctest 
+#SBATCH -N 1
+#SBATCH --exclusive
+#SBATCH --ntasks-per-node=1
+#SBATCH --mem=100G
+#SBATCH -o out.%j
+#SBATCH -e %j.loop
+#SBATCH --comment=WRF
+#SBATCH --gres=dcu:8
+
+source /public/home/scwangj_temp/sumeng/akmc_more_GPU/env.sh
+
+echo "SLURM_JOB_NODELIST=${SLURM_JOB_NODELIST}"
+echo "SLURM_NODELIST=${SLURM_NODELIST}"
+
+EXEC_PATH=/public/home/scwangj_temp/sumeng/akmc_more_GPU/build
+CONFIG_PATH=/public/home/scwangj_temp/sumeng/akmc_more_GPU/examples
+# mpirun  \
+#   valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes\
+#   --log-file="valgrind-p%p.log" \
+#   $EXEC_PATH/bin/pmisa-kmc -c $CONFIG_PATH/config.yaml
+
+mpirun -np 1 \
+  $EXEC_PATH/bin/pmisa-kmc -c $CONFIG_PATH/config.yaml
+
+# mpirun -n 1 $EXEC_PATH/bin/pmisa-kmc -c $CONFIG_PATH/config.yaml
+# date
+
+# /work1/aicao/sumeng/kmc-gpu/misa-akmc-more/gpu/gpu_simulate.hip

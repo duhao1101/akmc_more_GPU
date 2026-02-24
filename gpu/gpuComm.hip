@@ -1,8 +1,10 @@
 #include <rccl/rccl.h>
 #include <mpi.h>
 #include <stdio.h>
-#include "gpu_simulate.h"
-#include "global_var.h"
+// #include "gpu_simulate.h"
+// #include "global_var.h"
+// #include "gpu_hash_op.h"
+#include "cal_utils.h"
 
 ncclComm_t gpu_comm;
 
@@ -310,6 +312,17 @@ void initSendRegions(hipStream_t s) {
     hipLaunchKernelGGL(init_send_regions56_kernel, dim3(1), dim3(8), 0, s);
 }
 
+__global__ void calc_sim_len_kernel(const int dim_id, unsigned long long *counts, unsigned long long *d_len_out) {
+    unsigned long long total = 0;
+    if (dim_id == 0) total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
+    else if (dim_id == 1) total = counts[0] + counts[1];
+    else if (dim_id == 2) total = counts[0];
+    d_len_out[0] = total + 1ULL;
+}
+__global__ void calc_ghost_len_kernel(unsigned long long *counts, unsigned long long *d_len_out) {
+    d_len_out[0] = counts[0];
+}
+
 void calcSimSendLen(int dim_id, unsigned int next_sector_id, unsigned long long *d_len_out, hipStream_t s) {
     if (g_sim_counts == nullptr) {
         hipMalloc(&g_sim_counts, 5 * sizeof(unsigned long long));
@@ -344,18 +357,6 @@ void calcGhostSendLen(int dim_id, unsigned int next_sector_id, unsigned long lon
     int gridSize = 128;
     hipLaunchKernelGGL(count_exchange_surface_kernel, dim3(gridSize), dim3(blockSize), 0, s, dim_id, (int)next_sector_id, g_ghost_counts);
     hipLaunchKernelGGL(calc_ghost_len_kernel, dim3(1), dim3(1), 0, s, g_ghost_counts, d_len_out);
-}
-
-__global__ void calc_sim_len_kernel(const int dim_id, unsigned long long *counts, unsigned long long *d_len_out) {
-    unsigned long long total = 0;
-    if (dim_id == 0) total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
-    else if (dim_id == 1) total = counts[0] + counts[1];
-    else if (dim_id == 2) total = counts[0];
-    d_len_out[0] = total + 1ULL;
-}
-
-__global__ void calc_ghost_len_kernel(unsigned long long *counts, unsigned long long *d_len_out) {
-    d_len_out[0] = counts[0];
 }
 
 __global__ void append_sim_tail_kernel(ChangeLattice_GPU *d_buffer, unsigned long long *d_count, const int dim_id, unsigned long long *counts) {
@@ -660,7 +661,8 @@ void onsend2_surface_gpu(ChangeLattice *buffer, int dim_id, unsigned int next_se
             buffer[i].x = h_buffer_gpu[i].x;
             buffer[i].y = h_buffer_gpu[i].y;
             buffer[i].z = h_buffer_gpu[i].z;
-            buffer[i].type._type = h_buffer_gpu[i].type;
+            // buffer[i].type._type = h_buffer_gpu[i].type;
+            buffer[i].type._type = static_cast<LatticeTypes::lat_type>(h_buffer_gpu[i].type);
         }
         hipHostFree(h_buffer_gpu);
     }
@@ -1019,7 +1021,8 @@ void onSend2_ghost_gpu(ChangeLattice *buffer, int dim_id, unsigned int next_sect
             buffer[i].x = h_buffer_gpu[i].x;
             buffer[i].y = h_buffer_gpu[i].y;
             buffer[i].z = h_buffer_gpu[i].z;
-            buffer[i].type._type = h_buffer_gpu[i].type;
+            // buffer[i].type._type = h_buffer_gpu[i].type;
+            buffer[i].type._type = static_cast<LatticeTypes::lat_type>(h_buffer_gpu[i].type);
         }
         hipHostFree(h_buffer_gpu);
     }

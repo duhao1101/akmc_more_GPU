@@ -2,6 +2,16 @@ vendor
 pkg.dep.cmake
 coverage
 
+build/
+
+# 运行输出文件
+out.*
+*.loop
+
+# 打包文件
+*.tar
+pkg
+
 # General for mac
 .DS_Store
 .AppleDouble

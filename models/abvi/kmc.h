@@ -96,7 +96,7 @@ public:
 
   void addExchange_ghost(const _type_lattice_id& latticeId, const unsigned int sector_id);
   
-  void addExchange_ghostGPU(const _type_lattice_id& latticeId, const unsigned int sector_id);
+  void addExchange_ghostGPU(const _type_lattice_id latticeIds[], const unsigned int num, const unsigned int sector_id);
 
   void addExchange_surface(_type_lattice_id surface_id);
 
@@ -108,7 +108,7 @@ public:
 
   void clear_exchange_surface(const unsigned int  next_sect) override;
   
-  void clear_exchange_surfaceGPU(const unsigned int  next_sect);
+  void clear_exchange_surfaceGPU();
 
   unsigned long defectSize() override;
 

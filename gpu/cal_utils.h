@@ -1,9 +1,8 @@
 #pragma once
-
 #include "gpu_simulate.h"
-#include "gpu_hash_op.hip"
+#include "gpu_hash_op.h"
 
-__device__ LatticeTypes::lat_type getType(const long int& id){
+__device__ inline LatticeTypes::lat_type getType(const long int& id){
     // printf("START GET TYPE");
     if(hash_set_contains(g_MoRe_Hash,id))       return LatticeTypes::MoRe;
     else if(hash_set_contains(g_MoMo_Hash,id))  return LatticeTypes::MoMo;
@@ -12,11 +11,11 @@ __device__ LatticeTypes::lat_type getType(const long int& id){
     else return LatticeTypes::Mo;
 }
 
-__device__ _type_lattice_id getId(_type_lattice_size x,_type_lattice_size y,_type_lattice_size z){
+__device__ inline _type_lattice_id getId(_type_lattice_size x,_type_lattice_size y,_type_lattice_size z){
   return x + g_meta->size_x * (y + z * g_meta->size_y);
 }
 
-__device__ void getnnlattice(_type_lattice_id latti_id, dev_Lattice *_1nn_list_lattice){
+__device__ inline void getnnlattice(_type_lattice_id latti_id, dev_Lattice *_1nn_list_lattice){
     _1nn_list_lattice->id = latti_id;
     if(hash_set_contains(g_MoRe_Hash,latti_id))        _1nn_list_lattice->type = LatticeTypes::MoRe;
     else if(hash_set_contains(g_MoMo_Hash,latti_id))   _1nn_list_lattice->type = LatticeTypes::MoMo;
@@ -24,7 +23,7 @@ __device__ void getnnlattice(_type_lattice_id latti_id, dev_Lattice *_1nn_list_l
     else if(hash_set_contains(g_V_Hash,latti_id))      _1nn_list_lattice->type = LatticeTypes::V;
     else _1nn_list_lattice->type = LatticeTypes::Mo;
 }
-__device__ void get1nn(_type_lattice_coord x, _type_lattice_coord y, _type_lattice_coord z,
+__device__ inline void get1nn(_type_lattice_coord x, _type_lattice_coord y, _type_lattice_coord z,
                   dev_Lattice *_1nn_list){
     _type_lattice_id latti_id;
     if(x % 2 == 0){
@@ -64,7 +63,7 @@ __device__ void get1nn(_type_lattice_coord x, _type_lattice_coord y, _type_latti
     }
 }
 
-__device__ void get2nn(_type_lattice_coord x, _type_lattice_coord y, _type_lattice_coord z,
+__device__ inline void get2nn(_type_lattice_coord x, _type_lattice_coord y, _type_lattice_coord z,
                               dev_Lattice *_2nn_list){
     _type_lattice_id latti_id;
     latti_id = getId(x - 2, y, z);
@@ -87,7 +86,7 @@ __device__ void get2nn(_type_lattice_coord x, _type_lattice_coord y, _type_latti
     // _2nn_list[5] = &_lattices[z + 0][y + 0][x + 2];
 }
 
-__device__ int randomInt(unsigned long long seed, int min, int max) {
+__device__ inline int randomInt(unsigned long long seed, int min, int max) {
     // TODO:实现一个简单的随机数生成器
     // // 获取线程的唯一标识符
     // int threadSeed = threadIdx.x + blockIdx.x * blockDim.x; 
@@ -103,7 +102,7 @@ __device__ int randomInt(unsigned long long seed, int min, int max) {
     return 0;
 }
 
-__device__ void getRandomLattice(const _type_lattice_coord& x, const _type_lattice_coord& y, const _type_lattice_coord& z,
+__device__ inline void getRandomLattice(const _type_lattice_coord& x, const _type_lattice_coord& y, const _type_lattice_coord& z,
                                 _type_lattice_coord& temp_x, _type_lattice_coord& temp_y, _type_lattice_coord& temp_z, const int& randomValue){
   // if(randomValue < 0 || randomValue >= 14){
   //   printf("wrong random value:%d\n",randomValue);
@@ -234,7 +233,7 @@ __device__ void getRandomLattice(const _type_lattice_coord& x, const _type_latti
         break;
     }
 }
-__device__ float randomFloat(unsigned long long seed) {
+__device__ inline float randomFloat(unsigned long long seed) {
     // 获取线程的唯一标识符
     unsigned long long seed1 = clock();
     
@@ -248,7 +247,7 @@ __device__ float randomFloat(unsigned long long seed) {
     // return 0;
 }
 
-__device__ void getCoordByLId(_type_lattice_id lid, _type_lattice_coord *x, _type_lattice_coord *y,
+__device__ inline void getCoordByLId(_type_lattice_id lid, _type_lattice_coord *x, _type_lattice_coord *y,
                             _type_lattice_coord *z){
     _type_lattice_id lid2 = lid;
     *x = lid % g_meta->size_x;
@@ -257,7 +256,7 @@ __device__ void getCoordByLId(_type_lattice_id lid, _type_lattice_coord *x, _typ
     *z = lid /  g_meta->size_y;
 }
 
-__device__ int isGhostLat(_type_lattice_id lid){
+__device__ inline int isGhostLat(_type_lattice_id lid){
     _type_lattice_coord x = 0, y = 0, z = 0;
     _type_lattice_coord zero = 0;
     getCoordByLId(lid, &x, &y, &z);
@@ -281,7 +280,7 @@ __device__ int isGhostLat(_type_lattice_id lid){
     return res;
 }
 
-__device__ int isSurfaceLat(_type_lattice_id lid){
+__device__ inline int isSurfaceLat(_type_lattice_id lid){
     _type_lattice_coord x = 0, y = 0, z = 0;
     _type_lattice_coord zero = 0;
     getCoordByLId(lid, &x, &y, &z);
@@ -308,73 +307,4 @@ __device__ int isSurfaceLat(_type_lattice_id lid){
     // else
     //     printf("%ld - (%d,%d,%d) is not in surface\n",lid,x,y,z);
     return res;
-}
-
-__global__ void update_Pair_Atoms(int arr_size){
-    //这个函数用于更新g_pair_atoms
-    /*
-        一共有两种情况需要更新pair_Atoms
-        1,每次calcExchangePairs计算结束后如果发生了交换，则交换的位置要被更新到此函数中
-        2,通信过程中需要更新,
-        这个函数应用于第二种更新，第一种更新直接放到函数中执行就行
-    */
-    //todo 更新函数有问题
-    for(int i=0;i<arr_size;i++)
-        g_Pair_Atoms[i] = -1; 
-    int index = 0;
-    long int momo=0,more=0;
-    #ifdef DEBUG_MODE_GPU
-        printf("-------------MOMO_DATA-------------\n");
-    #endif
-    for(int i=0;i<g_MoMo_Hash->capacity;i++){
-        if(g_MoMo_Hash->keys[i]!=g_MoMo_Hash->empty_flag && g_MoMo_Hash->keys[i]!=g_MoMo_Hash->tombstone_flag){
-            g_Pair_Atoms[index++]=g_MoMo_Hash->keys[i];
-            printf("pair atom is MoMo,(%ld,%ld)",g_MoMo_Hash->keys[i],getType(g_MoMo_Hash->keys[i]));
-            if(!isGhostLat(g_MoMo_Hash->keys[i])){
-                #ifdef DEBUG_MODE_GPU
-                    printf("%ld\t",g_MoMo_Hash->keys[i]);
-                #endif
-                momo++;
-            }
-        }
-    }
-    #ifdef DEBUG_MODE_GPU
-        printf("\n");
-        printf("-------------MORe_DATA-------------\n");
-    #endif
-    for(int i=0;i<g_MoRe_Hash->capacity;i++){
-        if(g_MoRe_Hash->keys[i]!=g_MoRe_Hash->empty_flag && g_MoRe_Hash->keys[i]!=g_MoRe_Hash->tombstone_flag){
-            g_Pair_Atoms[index++]=g_MoRe_Hash->keys[i];
-            if(!isGhostLat(g_MoRe_Hash->keys[i])){
-                printf("pair atom is MoRe,(%ld,%ld)\n",g_MoRe_Hash->keys[i],getType(g_MoRe_Hash->keys[i]));
-                #ifdef DEBUG_MODE_GPU
-                    printf("%ld\t",g_MoRe_Hash->keys[i]);
-                #endif
-                more++;
-            }
-        }
-    }
-    int V=0;
-    #ifdef DEBUG_MODE_GPU
-        printf("-------------VAC_DATA-------------\n");
-    #endif
-    for(int i=0;i<g_V_Hash->capacity;i++){
-        if(g_V_Hash->keys[i]!=g_V_Hash->empty_flag && g_V_Hash->keys[i]!=g_V_Hash->tombstone_flag){
-            g_Pair_Atoms[index++]=g_V_Hash->keys[i];
-            if(!isGhostLat(g_V_Hash->keys[i])){
-                #ifdef DEBUG_MODE_GPU
-                    printf("%ld\t",g_V_Hash->keys[i]);
-                #endif
-                V++;
-            }
-        }
-    }
-    #ifdef DEBUG_MODE_GPU
-        printf("\n");
-        printf("momo num is :%ld\t",momo);
-        printf("more num is:%ld\n",more);
-        printf("vac num is:%ld\n",V);
-        printf("AFTER UPDATE atom_num is:%ld/%ld\n",index,arr_size);
-    #endif
-
 }

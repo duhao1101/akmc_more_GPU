@@ -20,8 +20,9 @@
 #include "../gpu/gpu_simulate.h"
 
 //#include <sys/sysinfo.h>
-template <class PKg, class PKs, class Ins, typename E>
+template <class Ins, typename E>
 void SubLattice::startTimeLoopGPU(Ins pk_inst, ModelAdapter<E> *p_model, EventHooks *p_event_hooks){
+  const int64_t time_steps = ceil(time_limit / T);
   if(SimulationDomain::comm_sim_pro.own_rank == 0) {
     kiwi::logs::v(" ", " rank id is : {} x dimension divided is : {} y dimension divided is : {} z dimension divided is : {}.\n",
     SimulationDomain::comm_sim_pro.own_rank, 

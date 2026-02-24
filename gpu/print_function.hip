@@ -1,5 +1,5 @@
 #pragma once
-#include "gpu_simulate.h"
+#include "print_function.h"
 
 __device__ void printHashTableKernel(GPUHashSet* table, int max_entries, bool verbose) {
     if (threadIdx.x == 0 && blockIdx.x == 0) {  // 仅由第一个线程执行

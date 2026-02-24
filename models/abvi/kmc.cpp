@@ -818,7 +818,7 @@ void ABVIModel::addExchange_ghost(const _type_lattice_id& latticeId, const unsig
     }
   }
 }
-void ABVIModel::addExchange_ghostGPU(const _type_lattice_id latticeIds[] const unsigned int num, const unsigned int sector_id){
+void ABVIModel::addExchange_ghostGPU(const _type_lattice_id latticeIds[], const unsigned int num, const unsigned int sector_id){
   for(int i=0;i<num;i++){
     
     _type_lattice_id latticeId = latticeIds[i];
